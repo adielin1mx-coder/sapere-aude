@@ -16,7 +16,11 @@
  *     coverFile?: { name, mimeType, data },
  *     pdfUrl?, coverUrl? }                     // alternativa: enlaces de Drive ya existentes
  *
- * Respuesta: { success: true, pdfUrl, coverUrl } o { success: false, error }.
+ * Respuesta: { success: true, pdfUrl, coverUrl, protegido } o { success: false, error }.
+ *
+ * Los PDF quedan con "los lectores no pueden descargar, imprimir ni copiar".
+ * Requiere el servicio avanzado de Drive: en el editor, Servicios (+) → Drive API → Añadir.
+ * Para los PDF que ya estaban en la hoja: ejecutar protegerPdfsExistentes una vez.
  */
 
 const SHEET_ID = '1OfKeab2MG0vx0uLYpGYwPNMn1eQj-H3tU6LWnu1jaXU';
@@ -38,6 +42,7 @@ function doPost(e) {
     const folder = getFolder_();
     const pdfUrl = body.pdfFile ? saveFile_(folder, body.pdfFile, body.title) : makePublic_(body.pdfUrl);
     if (!pdfUrl) throw new Error('Falta el PDF.');
+    const protegido = blockDownload_(pdfUrl);
     const coverUrl = body.coverFile ? saveFile_(folder, body.coverFile, body.title + ' (portada)') : makePublic_(body.coverUrl);
 
     appendRow_({
@@ -50,7 +55,7 @@ function doPost(e) {
       createdAt: body.createdAt || new Date().toISOString(),
     });
 
-    return json_({ success: true, pdfUrl: pdfUrl, coverUrl: coverUrl || '' });
+    return json_({ success: true, pdfUrl: pdfUrl, coverUrl: coverUrl || '', protegido: protegido });
   } catch (err) {
     return json_({ success: false, error: String(err && err.message ? err.message : err) });
   }
@@ -148,6 +153,43 @@ function makePublic_(url) {
     }
   }
   return url;
+}
+
+// Quita a los lectores la opción de descargar, imprimir y copiar el archivo.
+// Devuelve false si no se pudo (servicio de Drive sin activar o archivo de otra cuenta).
+function blockDownload_(url) {
+  const id = driveId_(url);
+  if (!id) return false;
+  try {
+    Drive.Files.update({ copyRequiresWriterPermission: true }, id);
+    return true;
+  } catch (err) {
+    console.warn('No se pudo bloquear la descarga de ' + id + ': ' + err);
+    return false;
+  }
+}
+
+function driveId_(url) {
+  if (!url || url.indexOf('drive.google.com') === -1) return '';
+  const m = url.match(/\/d\/([a-zA-Z0-9_-]+)/) || url.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  return m ? m[1] : '';
+}
+
+// Ejecútala una vez desde el editor para proteger los PDF que ya están en la hoja.
+function protegerPdfsExistentes() {
+  if (typeof Drive === 'undefined') throw new Error('Activa primero el servicio Drive API: Servicios (+) → Drive API → Añadir.');
+  const ss = SpreadsheetApp.openById(SHEET_ID);
+  const sheet = SHEET_NAME ? ss.getSheetByName(SHEET_NAME) : ss.getSheets()[0];
+  const values = sheet.getDataRange().getValues();
+  const col = values[0].map(String).indexOf('pdfUrl');
+  if (col === -1) throw new Error('No encontré la columna pdfUrl.');
+  let ok = 0, fallos = 0;
+  values.slice(1).forEach(function (row) {
+    const url = String(row[col] || '');
+    if (!url) return;
+    if (blockDownload_(url)) ok++; else { fallos++; Logger.log('No se pudo proteger: ' + url); }
+  });
+  Logger.log('PDF protegidos: ' + ok + (fallos ? ' · sin proteger: ' + fallos : ''));
 }
 
 function getFolder_() {

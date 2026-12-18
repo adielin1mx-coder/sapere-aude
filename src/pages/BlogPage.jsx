@@ -6,7 +6,7 @@ import FadeIn from '../components/FadeIn';
 import Mosaic from '../components/Mosaic';
 import PageHeader from '../components/PageHeader';
 import { IconClose, IconDoc } from '../components/Icons';
-import { toDownloadUrl, toEmbedUrl, toImageUrl, toThumbnailUrl } from '../blog/drive';
+import { toEmbedUrl, toImageUrl, toThumbnailUrl } from '../blog/drive';
 
 const SHEET_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRoUT7_rwpyQEQYphWI55cD5u798tmESSzPXJo5vr4hUiTsxTxZh_mQ021IgjOOcYgfCwNJ0jKvjBeG/pub?gid=0&single=true&output=csv';
 
@@ -84,11 +84,6 @@ function PdfModal({ post, onClose }) {
         </div>
         <div className="modal__body">
           <iframe src={toEmbedUrl(post.pdfUrl)} title={post.title} className="modal__frame" allow="autoplay" />
-        </div>
-        <div className="modal__foot">
-          <Btn variant="primary" small href={toDownloadUrl(post.pdfUrl)} target="_blank" rel="noopener noreferrer">
-            ⬇ Descargar PDF
-          </Btn>
         </div>
       </div>
     </div>

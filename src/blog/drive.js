@@ -9,11 +9,6 @@ export function toEmbedUrl(url) {
   return id ? `https://drive.google.com/file/d/${id}/preview` : url || '';
 }
 
-export function toDownloadUrl(url) {
-  const id = driveId(url);
-  return id ? `https://drive.google.com/uc?export=download&id=${id}` : url || '';
-}
-
 // Miniatura que genera Drive: sirve para imágenes y también para la primera página de un PDF.
 export function toThumbnailUrl(url, width = 1000) {
   const id = url?.includes('drive.google.com') ? driveId(url) : null;

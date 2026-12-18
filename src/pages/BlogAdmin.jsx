@@ -212,7 +212,7 @@ function UploadForm({ onExpired }) {
       if (data.auth === false) { onExpired(); return; }
       if (data.success) {
         setStatus('success');
-        setPublished({ title: payload.title, pdfUrl: data.pdfUrl });
+        setPublished({ title: payload.title, pdfUrl: data.pdfUrl, unprotected: data.protegido === false });
         setTitle(''); setCategory(''); setExcerpt('');
         setPdfFile(null); setPdfUrl(''); setCoverFile(null); setCoverUrl('');
       } else {
@@ -236,6 +236,11 @@ function UploadForm({ onExpired }) {
         <div className="form-success" role="status">
           ✅ “{published.title}” publicado.{' '}
           {published.pdfUrl && <a href={published.pdfUrl} target="_blank" rel="noopener noreferrer">Ver PDF en Drive</a>}
+          {published.unprotected && (
+            <p className="admin-error" style={{ marginTop: 8 }}>
+              ⚠️ No se pudo bloquear la descarga de este PDF. Revisa que el servicio Drive API esté activado en el Apps Script.
+            </p>
+          )}
         </div>
       )}
 
