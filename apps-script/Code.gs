@@ -173,6 +173,15 @@ function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
+// Alternativa al menú (si no aparece en la hoja): escribe la contraseña entre las comillas,
+// ejecuta esta función desde el editor y después vuelve a dejar las comillas vacías y guarda.
+function ponerContrasena() {
+  const NUEVA = '';
+  if (NUEVA.length < 8) throw new Error('Escribe la contraseña (mínimo 8 caracteres) entre las comillas de NUEVA.');
+  setPassword_(NUEVA);
+  Logger.log('Contraseña guardada. Ahora borra el texto de NUEVA y guarda el proyecto.');
+}
+
 // Ejecútala una vez desde el editor para autorizar Drive y Sheets.
 function autorizar() {
   getFolder_();
