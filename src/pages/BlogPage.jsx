@@ -6,6 +6,7 @@ import FadeIn from '../components/FadeIn';
 import Mosaic from '../components/Mosaic';
 import PageHeader from '../components/PageHeader';
 import { IconClose, IconDoc } from '../components/Icons';
+import { toDownloadUrl, toEmbedUrl, toImageUrl, toThumbnailUrl } from '../blog/drive';
 
 const SHEET_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRoUT7_rwpyQEQYphWI55cD5u798tmESSzPXJo5vr4hUiTsxTxZh_mQ021IgjOOcYgfCwNJ0jKvjBeG/pub?gid=0&single=true&output=csv';
 
@@ -41,27 +42,6 @@ function csvToObjects(csv) {
   return lines
     .map((values) => Object.fromEntries(keys.map((k, i) => [k, (values[i] || '').trim()])))
     .filter((r) => r.id && r.title);
-}
-
-function driveId(url) {
-  return url?.match(/\/d\/([a-zA-Z0-9_-]+)/)?.[1] || url?.match(/[?&]id=([a-zA-Z0-9_-]+)/)?.[1];
-}
-
-function toEmbedUrl(url) {
-  const id = driveId(url);
-  return id ? `https://drive.google.com/file/d/${id}/preview` : url || '';
-}
-
-function toDownloadUrl(url) {
-  const id = driveId(url);
-  return id ? `https://drive.google.com/uc?export=download&id=${id}` : url || '';
-}
-
-// Las imágenes de Drive se sirven como miniatura; cualquier otra URL se usa tal cual.
-function toImageUrl(url) {
-  if (!url) return '';
-  const id = driveId(url);
-  return id && url.includes('drive.google.com') ? `https://drive.google.com/thumbnail?id=${id}&sz=w1000` : url;
 }
 
 function formatDate(value) {
@@ -115,12 +95,24 @@ function PdfModal({ post, onClose }) {
   );
 }
 
+// Portada: la imagen subida; si no hay (o falla), la primera página del PDF; al final, el mosaico.
 function Cover({ post, index }) {
-  const [failed, setFailed] = useState(false);
-  const src = toImageUrl(post.coverUrl);
+  const sources = [toImageUrl(post.coverUrl), toThumbnailUrl(post.pdfUrl)].filter(Boolean);
+  const [attempt, setAttempt] = useState(0);
+  const src = sources[attempt];
 
-  if (src && !failed) {
-    return <img className="post__img" src={src} alt="" loading="lazy" onError={() => setFailed(true)} />;
+  if (src) {
+    return (
+      <img
+        key={src}
+        className="post__img"
+        src={src}
+        alt=""
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        onError={() => setAttempt((n) => n + 1)}
+      />
+    );
   }
   return (
     <div className="post__placeholder" style={{ '--accent': COVER_COLORS[index % COVER_COLORS.length] }}>

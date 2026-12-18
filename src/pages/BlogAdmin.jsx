@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Card from '../components/Card';
 import FadeIn from '../components/FadeIn';
 import Btn from '../components/Btn';
+import { toImageUrl } from '../blog/drive';
 
 const ADMIN_PASSWORD = 'SapereAude2026';
 const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzfTBMUvbwkPK_m3FSlfOjFknP181HGYqOY6Jwn78LzdUlSybXu1s_LGa-nnaJBNY9_Vw/exec';
@@ -50,33 +51,140 @@ function LoginGate({ onAuth }) {
 }
 
 // ─── Formulario ───────────────────────────────────────────────────────────────
+const MAX_PDF_MB   = 25; // Apps Script acepta ~50 MB por petición y el base64 suma un 33 %
+const MAX_COVER_MB = 5;
+
+function readAsBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload  = () => resolve(String(reader.result).split(',')[1]);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
+async function toPayloadFile(file) {
+  return { name: file.name, mimeType: file.type, data: await readAsBase64(file) };
+}
+
+function formatSize(bytes) {
+  return bytes > 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(bytes / 1024)} KB`;
+}
+
+/** Selector de archivo con arrastrar y soltar; si linkMode, muestra un campo de URL en su lugar. */
+function FilePicker({ label, accept, hint, file, onFile, url, onUrl, linkMode, onToggleLink, required }) {
+  const inputRef = useRef(null);
+  const [over, setOver] = useState(false);
+
+  const pick = (f) => { if (f) onFile(f); };
+
+  return (
+    <div className="field">
+      <div className="file-pick__label-row">
+        <label className="field__label">{label}{required && ' *'}</label>
+        <button type="button" className="file-pick__switch" onClick={onToggleLink}>
+          {linkMode ? 'Subir archivo' : 'Pegar enlace de Drive'}
+        </button>
+      </div>
+
+      {linkMode ? (
+        <input
+          type="url"
+          value={url}
+          onChange={(e) => onUrl(e.target.value)}
+          placeholder="https://drive.google.com/file/d/..."
+          className="field__input"
+        />
+      ) : (
+        <div
+          className={`file-pick${over ? ' file-pick--over' : ''}${file ? ' file-pick--filled' : ''}`}
+          role="button"
+          tabIndex={0}
+          onClick={() => inputRef.current?.click()}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inputRef.current?.click(); } }}
+          onDragOver={(e) => { e.preventDefault(); setOver(true); }}
+          onDragLeave={() => setOver(false)}
+          onDrop={(e) => { e.preventDefault(); setOver(false); pick(e.dataTransfer.files?.[0]); }}
+        >
+          <input
+            ref={inputRef}
+            type="file"
+            accept={accept}
+            hidden
+            onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }}
+          />
+          {file ? (
+            <span className="file-pick__name">
+              {file.name} <span className="file-pick__size">· {formatSize(file.size)}</span>
+              <button
+                type="button"
+                className="file-pick__remove"
+                onClick={(e) => { e.stopPropagation(); onFile(null); }}
+                aria-label="Quitar archivo"
+              >✕</button>
+            </span>
+          ) : (
+            <span className="file-pick__hint">Arrastra aquí o <u>elige un archivo</u> · {hint}</span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function UploadForm() {
   const [title, setTitle]       = useState('');
   const [category, setCategory] = useState('');
   const [excerpt, setExcerpt]   = useState('');
-  const [pdfUrl, setPdfUrl]     = useState('');
-  const [coverUrl, setCoverUrl] = useState('');
+  const [pdfFile, setPdfFile]       = useState(null);
+  const [pdfUrl, setPdfUrl]         = useState('');
+  const [pdfLink, setPdfLink]       = useState(false);
+  const [coverFile, setCoverFile]   = useState(null);
+  const [coverUrl, setCoverUrl]     = useState('');
+  const [coverLink, setCoverLink]   = useState(false);
+  const [coverBroken, setCoverBroken] = useState(false);
   const [error, setError]       = useState('');
   const [status, setStatus]     = useState('idle'); // idle | loading | success | error
+  const [published, setPublished] = useState(null);
+
+  // Vista previa de la portada: el archivo local, o la miniatura del enlace pegado.
+  const localPreview = useMemo(() => (coverFile ? URL.createObjectURL(coverFile) : ''), [coverFile]);
+  useEffect(() => () => { if (localPreview) URL.revokeObjectURL(localPreview); }, [localPreview]);
+  const previewSrc = coverLink ? toImageUrl(coverUrl.trim()) : localPreview;
+  useEffect(() => setCoverBroken(false), [previewSrc]);
+
+  const choosePdf = (f) => {
+    if (f && f.type !== 'application/pdf') { setError('El archivo debe ser un PDF.'); return; }
+    if (f && f.size > MAX_PDF_MB * 1024 * 1024) { setError(`El PDF pesa más de ${MAX_PDF_MB} MB.`); return; }
+    setError(''); setPdfFile(f);
+  };
+  const chooseCover = (f) => {
+    if (f && !f.type.startsWith('image/')) { setError('La portada debe ser una imagen.'); return; }
+    if (f && f.size > MAX_COVER_MB * 1024 * 1024) { setError(`La imagen pesa más de ${MAX_COVER_MB} MB.`); return; }
+    setError(''); setCoverFile(f);
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!title.trim())  { setError('El título es obligatorio.'); return; }
-    if (!pdfUrl.trim()) { setError('La URL del PDF es obligatoria.'); return; }
+    const hasPdf = pdfLink ? pdfUrl.trim() : pdfFile;
+    if (!title.trim()) { setError('El título es obligatorio.'); return; }
+    if (!hasPdf)       { setError(pdfLink ? 'Pega el enlace del PDF.' : 'Elige el PDF del artículo.'); return; }
     setError('');
     setStatus('loading');
 
-    const payload = {
-      id:        Date.now().toString(),
-      title:     title.trim(),
-      category:  category.trim(),
-      excerpt:   excerpt.trim(),
-      pdfUrl:    pdfUrl.trim(),
-      coverUrl:  coverUrl.trim(),
-      createdAt: new Date().toISOString(),
-    };
-
     try {
+      const payload = {
+        id:        Date.now().toString(),
+        title:     title.trim(),
+        category:  category.trim(),
+        excerpt:   excerpt.trim(),
+        createdAt: new Date().toISOString(),
+      };
+      if (pdfLink) payload.pdfUrl = pdfUrl.trim();
+      else payload.pdfFile = await toPayloadFile(pdfFile);
+      if (coverLink) payload.coverUrl = coverUrl.trim();
+      else if (coverFile) payload.coverFile = await toPayloadFile(coverFile);
+
       // ⚠️ Sin Content-Type header — Apps Script lo requiere así
       const res = await fetch(APPS_SCRIPT_URL, {
         method: 'POST',
@@ -86,8 +194,9 @@ function UploadForm() {
 
       if (data.success) {
         setStatus('success');
+        setPublished({ title: payload.title, pdfUrl: data.pdfUrl });
         setTitle(''); setCategory(''); setExcerpt('');
-        setPdfUrl(''); setCoverUrl('');
+        setPdfFile(null); setPdfUrl(''); setCoverFile(null); setCoverUrl('');
       } else {
         setStatus('error');
         setError(data.error || 'Error al guardar en Sheets.');
@@ -102,12 +211,13 @@ function UploadForm() {
     <Card pad="lg" glow={false} className="admin-card">
       <h3 className="upload-form__heading"><span>📤</span> Nuevo artículo</h3>
       <p className="text-body" style={{ fontSize: 13, marginBottom: 20, opacity: 0.7 }}>
-        Sube tu PDF a Google Drive, compártelo como "Cualquiera con el enlace puede ver" y pega la URL aquí.
+        Elige el PDF y, si quieres, una imagen de portada. Se suben a Google Drive y quedan públicos con el enlace automáticamente.
       </p>
 
-      {status === 'success' && (
+      {status === 'success' && published && (
         <div className="form-success" role="status">
-          ✅ Artículo guardado en Google Sheets correctamente.
+          ✅ “{published.title}” publicado.{' '}
+          {published.pdfUrl && <a href={published.pdfUrl} target="_blank" rel="noopener noreferrer">Ver PDF en Drive</a>}
         </div>
       )}
 
@@ -142,25 +252,42 @@ function UploadForm() {
             rows={3}
           />
         </div>
-        <div className="field">
-          <label className="field__label">URL del PDF * (Google Drive)</label>
-          <input
-            type="url"
-            value={pdfUrl}
-            onChange={(e) => setPdfUrl(e.target.value)}
-            placeholder="https://drive.google.com/file/d/..."
-            className="field__input"
-          />
-        </div>
-        <div className="field">
-          <label className="field__label">URL de imagen de portada</label>
-          <input
-            type="url"
-            value={coverUrl}
-            onChange={(e) => setCoverUrl(e.target.value)}
-            placeholder="https://drive.google.com/..."
-            className="field__input"
-          />
+
+        <FilePicker
+          label="PDF del artículo"
+          required
+          accept="application/pdf"
+          hint={`PDF, hasta ${MAX_PDF_MB} MB`}
+          file={pdfFile}
+          onFile={choosePdf}
+          url={pdfUrl}
+          onUrl={setPdfUrl}
+          linkMode={pdfLink}
+          onToggleLink={() => setPdfLink((v) => !v)}
+        />
+
+        <FilePicker
+          label="Imagen de portada"
+          accept="image/*"
+          hint={`JPG o PNG, hasta ${MAX_COVER_MB} MB`}
+          file={coverFile}
+          onFile={chooseCover}
+          url={coverUrl}
+          onUrl={setCoverUrl}
+          linkMode={coverLink}
+          onToggleLink={() => setCoverLink((v) => !v)}
+        />
+
+        <div className="cover-preview">
+          {previewSrc && !coverBroken ? (
+            <img src={previewSrc} alt="Vista previa de la portada" referrerPolicy="no-referrer" onError={() => setCoverBroken(true)} />
+          ) : (
+            <span className="cover-preview__empty">
+              {coverBroken
+                ? 'No se pudo cargar la imagen. Si es de Drive, se hará pública al publicar.'
+                : 'Sin portada: el blog mostrará la primera página del PDF.'}
+            </span>
+          )}
         </div>
 
         {error && <p className="admin-error">{error}</p>}
@@ -171,7 +298,7 @@ function UploadForm() {
           block
           disabled={status === 'loading'}
         >
-          {status === 'loading' ? '⏳ Guardando...' : '✓ Publicar artículo'}
+          {status === 'loading' ? '⏳ Subiendo y guardando...' : '✓ Publicar artículo'}
         </Btn>
       </form>
     </Card>
