@@ -4,7 +4,7 @@ import FadeIn from '../components/FadeIn';
 import Btn from '../components/Btn';
 import { toImageUrl } from '../blog/drive';
 
-const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzfTBMUvbwkPK_m3FSlfOjFknP181HGYqOY6Jwn78LzdUlSybXu1s_LGa-nnaJBNY9_Vw/exec';
+const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwdxwhw6ek1HCTs8_KAREX3gLYao98xGQknbhu5vszt8Fd7elYo2JddaYgNty6sKglAlg/exec';
 
 // La contraseña no vive aquí: la comprueba el Apps Script, que devuelve un pase temporal.
 const TOKEN_KEY = 'blog_admin_token';
