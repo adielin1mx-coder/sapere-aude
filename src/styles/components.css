@@ -529,7 +529,18 @@
   margin-bottom: 48px;
 }
 
-.footer__logo { display: inline-flex; margin: 0 0 18px; border-radius: 10px; }
+.footer__logo { display: inline-flex; margin: 0 0 10px; border-radius: 10px; }
+.footer__byline {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 0 0 18px;
+  font-size: 12px;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  color: var(--text-dim);
+}
+.footer__byline .mackeny-logo { height: 22px; width: auto; display: block; }
 .footer__text { color: var(--text-muted); font-size: 15px; max-width: 300px; }
 
 .footer__heading {

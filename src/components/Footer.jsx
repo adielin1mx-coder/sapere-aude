@@ -1,4 +1,5 @@
 import Logo from './Logo';
+import MackenyLogo from './MackenyLogo';
 
 const FOOTER_NAV = ['Inicio', 'Servicios', 'Nosotros', 'Casos de Éxito', 'Contacto'];
 
@@ -12,6 +13,10 @@ export default function Footer({ setPage }) {
             <button type="button" className="footer__logo" onClick={() => setPage('Inicio')} aria-label="Sapere Aude Solutions — Inicio">
               <Logo size="footer" />
             </button>
+            <p className="footer__byline">
+              <span>By</span>
+              <MackenyLogo />
+            </p>
             <p className="footer__text">
               Consultoría estratégica para empresas que se atreven a crecer con inteligencia.
             </p>
