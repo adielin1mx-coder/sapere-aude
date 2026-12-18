@@ -97,15 +97,18 @@ function PdfModal({ post, onClose }) {
 
 // Portada: la imagen subida; si no hay (o falla), la primera página del PDF; al final, el mosaico.
 function Cover({ post, index }) {
-  const sources = [toImageUrl(post.coverUrl), toThumbnailUrl(post.pdfUrl)].filter(Boolean);
+  const sources = [
+    { src: toImageUrl(post.coverUrl), page: false },
+    { src: toThumbnailUrl(post.pdfUrl), page: true },
+  ].filter((s) => s.src);
   const [attempt, setAttempt] = useState(0);
-  const src = sources[attempt];
+  const { src, page } = sources[attempt] || {};
 
   if (src) {
     return (
       <img
         key={src}
-        className="post__img"
+        className={`post__img${page ? ' post__img--page' : ''}`}
         src={src}
         alt=""
         loading="lazy"
