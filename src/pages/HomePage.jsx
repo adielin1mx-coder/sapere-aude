@@ -154,7 +154,7 @@ export default function HomePage({ setPage }) {
             <SplitTitle className="section-title">Áreas de consultoría</SplitTitle>
             <FadeIn delay={200}>
               <p className="section-lead">
-                Intervenciones concretas en las cuatro palancas que determinan el desempeño de cualquier PyME.
+                Intervenciones concretas en las cinco palancas que determinan el desempeño de cualquier PyME.
               </p>
             </FadeIn>
           </div>

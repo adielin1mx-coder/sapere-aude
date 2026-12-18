@@ -181,6 +181,7 @@
 .bento__cell--2 { grid-column: span 5; }
 .bento__cell--3 { grid-column: span 5; }
 .bento__cell--4 { grid-column: span 7; }
+.bento__cell--5 { grid-column: 1 / -1; }
 
 .service-tile {
   display: flex;

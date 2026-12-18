@@ -64,6 +64,20 @@ export const SERVICES = [
       'Modelo financiero del crecimiento proyectado',
     ],
   },
+  {
+    num: '05',
+    title: 'Gobierno Corporativo',
+    tagline: 'Institucionalizar el negocio y asegurar su permanencia a largo plazo.',
+    desc: 'La mayoría de las PyMEs carecen de un plan de supervivencia generacional. Te acompañamos para implantar las herramientas que te ayuden a separar la dinámica de la familia de las decisiones del negocio, garantizando un plan de sucesión ordenado, evitando que los conflictos familiares destruyan el legado.',
+    ideal: 'Empresas en etapa de éxito y despegue para alcanzar la etapa de madurez de recursos que las lleva sostenibilidad del negocio.',
+    deliverables: [
+      'Diagnóstico de Empresa, Familia y Propiedad',
+      'Órganos de Gobierno para la Institucionalización',
+      'Diseño de Asamblea Familiar, Protocolo y Plan de Sucesión',
+      'Diseño e Implementación del Consejo de Accionistas',
+      'Diseño e Implementación del Consejo de Administración',
+    ],
+  },
 ];
 
 export const CASES = [

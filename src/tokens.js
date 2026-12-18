@@ -21,6 +21,7 @@ export const AREA_ACCENT = {
   'Finanzas y Rentabilidad': T.lime,
   'Operaciones y Procesos':  T.orange,
   'Crecimiento y Expansión': T.magenta,
+  'Gobierno Corporativo':    T.yellow,
 };
 
 export const accentFor = (area) => AREA_ACCENT[area] || T.cyan;
