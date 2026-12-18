@@ -4,8 +4,14 @@
  * Recibe los artículos del panel (#/admin), guarda los archivos en Drive, los
  * comparte como "Cualquier persona con el enlace puede ver" y agrega la fila a la hoja.
  *
- * Cuerpo del POST (JSON enviado como text/plain):
- *   { id, title, category, excerpt, createdAt,
+ * Contraseña del panel: no está en el código. Se guarda solo su huella (SHA-256 con sal)
+ * en las propiedades del script. Para ponerla o cambiarla: en la hoja, menú
+ * "Blog" → "Cambiar contraseña del panel".
+ *
+ * Login (POST): { action: 'login', password } → { success: true, token } (válido 8 horas).
+ *
+ * Publicar (POST, JSON enviado como text/plain):
+ *   { token, id, title, category, excerpt, createdAt,
  *     pdfFile?:   { name, mimeType, data },   // data en base64, sin el prefijo "data:"
  *     coverFile?: { name, mimeType, data },
  *     pdfUrl?, coverUrl? }                     // alternativa: enlaces de Drive ya existentes
@@ -18,9 +24,15 @@ const SHEET_NAME = ''; // vacío = la primera pestaña
 const FOLDER_NAME = 'Blog Sapere Aude';
 const HEADERS = ['id', 'title', 'category', 'excerpt', 'pdfUrl', 'coverUrl', 'createdAt'];
 
+const TOKEN_HOURS = 8;
+const MAX_FAILS = 10;      // intentos fallidos permitidos...
+const LOCK_MINUTES = 15;   // ...antes de bloquear el login este tiempo
+
 function doPost(e) {
   try {
     const body = JSON.parse(e.postData.contents);
+    if (body.action === 'login') return json_(login_(body.password));
+    if (!checkToken_(body.token)) return json_({ success: false, auth: false, error: 'La sesión expiró. Vuelve a entrar.' });
     if (!body.title) throw new Error('Falta el título.');
 
     const folder = getFolder_();
@@ -46,6 +58,71 @@ function doPost(e) {
 
 function doGet() {
   return json_({ ok: true });
+}
+
+// ─── Contraseña y sesión ──────────────────────────────────────────────────────
+
+function hash_(salt, password) {
+  const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + String(password), Utilities.Charset.UTF_8);
+  return Utilities.base64Encode(bytes);
+}
+
+function login_(password) {
+  const props = PropertiesService.getScriptProperties();
+  const salt = props.getProperty('ADMIN_SALT');
+  const stored = props.getProperty('ADMIN_HASH');
+  if (!salt || !stored) {
+    return { success: false, error: 'Aún no hay contraseña. En la hoja: menú Blog → Cambiar contraseña del panel.' };
+  }
+
+  const cache = CacheService.getScriptCache();
+  const fails = Number(cache.get('login_fails') || 0);
+  if (fails >= MAX_FAILS) {
+    return { success: false, error: 'Demasiados intentos. Espera ' + LOCK_MINUTES + ' minutos.' };
+  }
+
+  if (!password || hash_(salt, password) !== stored) {
+    cache.put('login_fails', String(fails + 1), LOCK_MINUTES * 60);
+    return { success: false, error: 'Contraseña incorrecta.' };
+  }
+
+  cache.remove('login_fails');
+  const token = Utilities.getUuid();
+  // El pase guarda la huella vigente: si cambias la contraseña, los pases anteriores dejan de valer.
+  cache.put('tok_' + token, stored, TOKEN_HOURS * 3600);
+  return { success: true, token: token };
+}
+
+function checkToken_(token) {
+  if (!token) return false;
+  const value = CacheService.getScriptCache().get('tok_' + token);
+  return !!value && value === PropertiesService.getScriptProperties().getProperty('ADMIN_HASH');
+}
+
+function setPassword_(password) {
+  const salt = Utilities.getUuid();
+  PropertiesService.getScriptProperties().setProperties({
+    ADMIN_SALT: salt,
+    ADMIN_HASH: hash_(salt, password),
+  });
+}
+
+// Menú en la hoja para cambiar la contraseña sin tocar código.
+function onOpen() {
+  SpreadsheetApp.getUi()
+    .createMenu('Blog')
+    .addItem('Cambiar contraseña del panel', 'cambiarContrasena')
+    .addToUi();
+}
+
+function cambiarContrasena() {
+  const ui = SpreadsheetApp.getUi();
+  const r = ui.prompt('Contraseña del panel del blog', 'Escribe la nueva contraseña (mínimo 8 caracteres):', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  const pw = r.getResponseText();
+  if (pw.length < 8) { ui.alert('Debe tener al menos 8 caracteres. No se cambió.'); return; }
+  setPassword_(pw);
+  ui.alert('Listo. La nueva contraseña ya funciona en #/admin (las sesiones abiertas se cerraron).');
 }
 
 // Guarda el archivo en la carpeta del blog y lo deja público (solo lectura).

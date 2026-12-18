@@ -4,22 +4,41 @@ import FadeIn from '../components/FadeIn';
 import Btn from '../components/Btn';
 import { toImageUrl } from '../blog/drive';
 
-const ADMIN_PASSWORD = 'SapereAude2026';
 const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzfTBMUvbwkPK_m3FSlfOjFknP181HGYqOY6Jwn78LzdUlSybXu1s_LGa-nnaJBNY9_Vw/exec';
+
+// La contraseña no vive aquí: la comprueba el Apps Script, que devuelve un pase temporal.
+const TOKEN_KEY = 'blog_admin_token';
+const getToken = () => sessionStorage.getItem(TOKEN_KEY);
+
+// ⚠️ Sin Content-Type header: así Apps Script acepta la petición sin preflight CORS.
+async function callScript(payload) {
+  const res = await fetch(APPS_SCRIPT_URL, { method: 'POST', body: JSON.stringify(payload) });
+  return res.json();
+}
 
 // ─── Login ────────────────────────────────────────────────────────────────────
 function LoginGate({ onAuth }) {
   const [pw, setPw] = useState('');
-  const [error, setError] = useState(false);
+  const [error, setError] = useState('');
+  const [checking, setChecking] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (pw === ADMIN_PASSWORD) {
-      localStorage.setItem('blog_admin_auth', '1');
-      onAuth();
-    } else {
-      setError(true);
-      setPw('');
+    if (!pw) return;
+    setChecking(true);
+    try {
+      const data = await callScript({ action: 'login', password: pw });
+      if (data.success && data.token) {
+        sessionStorage.setItem(TOKEN_KEY, data.token);
+        onAuth();
+      } else {
+        setError(data.error || 'Contraseña incorrecta.');
+        setPw('');
+      }
+    } catch {
+      setError('No se pudo conectar con el servidor. Inténtalo de nuevo.');
+    } finally {
+      setChecking(false);
     }
   };
 
@@ -36,13 +55,15 @@ function LoginGate({ onAuth }) {
             <input
               type="password"
               value={pw}
-              onChange={(e) => { setPw(e.target.value); setError(false); }}
+              onChange={(e) => { setPw(e.target.value); setError(''); }}
               placeholder="Contraseña"
               className={`field__input${error ? ' field__input--error' : ''}`}
               autoFocus
             />
-            {error && <p className="admin-error">Contraseña incorrecta.</p>}
-            <Btn type="submit" variant="primary" block>Entrar</Btn>
+            {error && <p className="admin-error">{error}</p>}
+            <Btn type="submit" variant="primary" block disabled={checking}>
+              {checking ? 'Comprobando…' : 'Entrar'}
+            </Btn>
           </form>
         </Card>
       </FadeIn>
@@ -132,7 +153,7 @@ function FilePicker({ label, accept, hint, file, onFile, url, onUrl, linkMode, o
   );
 }
 
-function UploadForm() {
+function UploadForm({ onExpired }) {
   const [title, setTitle]       = useState('');
   const [category, setCategory] = useState('');
   const [excerpt, setExcerpt]   = useState('');
@@ -174,6 +195,7 @@ function UploadForm() {
 
     try {
       const payload = {
+        token:     getToken(),
         id:        Date.now().toString(),
         title:     title.trim(),
         category:  category.trim(),
@@ -185,13 +207,9 @@ function UploadForm() {
       if (coverLink) payload.coverUrl = coverUrl.trim();
       else if (coverFile) payload.coverFile = await toPayloadFile(coverFile);
 
-      // ⚠️ Sin Content-Type header — Apps Script lo requiere así
-      const res = await fetch(APPS_SCRIPT_URL, {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
+      const data = await callScript(payload);
 
+      if (data.auth === false) { onExpired(); return; }
       if (data.success) {
         setStatus('success');
         setPublished({ title: payload.title, pdfUrl: data.pdfUrl });
@@ -307,11 +325,13 @@ function UploadForm() {
 
 // ─── Panel principal ──────────────────────────────────────────────────────────
 export default function BlogAdmin() {
-  const [authed, setAuthed] = useState(() => localStorage.getItem('blog_admin_auth') === '1');
+  const [authed, setAuthed] = useState(() => !!getToken());
   const [tab, setTab] = useState('new');
 
+  useEffect(() => localStorage.removeItem('blog_admin_auth'), []); // limpia el acceso del sistema anterior
+
   const handleLogout = () => {
-    localStorage.removeItem('blog_admin_auth');
+    sessionStorage.removeItem(TOKEN_KEY);
     setAuthed(false);
   };
 
@@ -349,7 +369,7 @@ export default function BlogAdmin() {
           </div>
 
           <FadeIn key={tab}>
-            {tab === 'new' && <UploadForm />}
+            {tab === 'new' && <UploadForm onExpired={handleLogout} />}
             {tab === 'sheet' && (
               <Card pad="lg" className="admin-card">
                 <h3 style={{ color: 'var(--white)', fontWeight: 700, fontSize: 18, marginBottom: 16 }}>
